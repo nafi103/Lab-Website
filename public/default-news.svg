@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0c4a6e" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#8b5cf6" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg)" />
+  <circle cx="200" cy="140" r="120" fill="#0ea5e9" fill-opacity="0.08" />
+  <circle cx="620" cy="310" r="150" fill="#8b5cf6" fill-opacity="0.08" />
+  <g stroke="url(#accent)" stroke-width="2" opacity="0.5">
+    <line x1="260" y1="225" x2="400" y2="155" />
+    <line x1="400" y1="155" x2="540" y2="225" />
+    <line x1="400" y1="155" x2="400" y2="295" />
+    <line x1="260" y1="225" x2="400" y2="295" />
+    <line x1="540" y1="225" x2="400" y2="295" />
+  </g>
+  <g fill="url(#accent)">
+    <circle cx="260" cy="225" r="10" />
+    <circle cx="400" cy="155" r="14" />
+    <circle cx="540" cy="225" r="10" />
+    <circle cx="400" cy="295" r="12" />
+  </g>
+</svg>

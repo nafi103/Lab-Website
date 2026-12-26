@@ -1,23 +1,21 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
-import { defineConfig, globalIgnores } from 'eslint/config'
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import { defineConfig, globalIgnores } from 'eslint/config';
 
-// ESLint configuration - keeping my code clean and consistent
-// I'm using recommended configs with React-specific rules
 export default defineConfig([
-  globalIgnores(['dist']), // Don't lint the build output
+  globalIgnores(['dist', 'node_modules']),
   {
-    files: ['**/*.{js,jsx}'], // Apply to all JavaScript and JSX files
+    files: ['src/**/*.{js,jsx}'],
     extends: [
-      js.configs.recommended, // Basic JavaScript linting rules
-      reactHooks.configs['recommended-latest'], // React hooks best practices
-      reactRefresh.configs.vite, // Hot reload compatibility
+      js.configs.recommended,
+      reactHooks.configs['recommended-latest'],
+      reactRefresh.configs.vite,
     ],
     languageOptions: {
-      ecmaVersion: 2020, // Modern JavaScript features
-      globals: globals.browser, // Browser environment globals
+      ecmaVersion: 2020,
+      globals: globals.browser,
       parserOptions: {
         ecmaVersion: 'latest',
         ecmaFeatures: { jsx: true },
@@ -25,7 +23,20 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
-])
+  {
+    files: ['backend/**/*.js', '*.config.js'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+    },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
+    },
+  },
+]);

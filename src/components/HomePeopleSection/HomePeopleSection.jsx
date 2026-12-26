@@ -1,74 +1,77 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { peopleApi } from '../../services/api';
 import './HomePeopleSection.css';
 
-// Home page people section - showcasing our team with a carousel effect
-// I wanted visitors to see the faces behind the research
 const HomePeopleSection = () => {
   const [people, setPeople] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [stepPx, setStepPx] = useState(344);
+  const [maxIndex, setMaxIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const containerRef = useRef(null);
+  const trackRef = useRef(null);
   const navigate = useNavigate();
 
-  // Fetch people data when component mounts
   useEffect(() => {
+    const controller = new AbortController();
+    async function fetchPeople() {
+      try {
+        setLoading(true);
+        const data = await peopleApi.list({ status: 'active', limit: 12 }, controller.signal);
+        setPeople(data || []);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setError(err.message || 'Failed to fetch people');
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
     fetchPeople();
+    return () => controller.abort();
   }, []);
 
-  // Auto-scroll carousel effect - keeps things dynamic
-  useEffect(() => {
-    if (people.length === 0) return;
+  // Dynamically compute card step width & max scroll index for any viewport size
+  const measureCarousel = useCallback(() => {
+    const container = containerRef.current;
+    const track = trackRef.current;
+    if (!container || !track || people.length === 0) return;
 
-    const interval = setInterval(() => {
-      setCurrentIndex((prevIndex) => {
-        const nextIndex = prevIndex + 1;
-        // Loop back to start when we reach the end
-        return nextIndex >= people.length ? 0 : nextIndex;
-      });
-    }, 4000); // Switch every 4 seconds - not too fast, not too slow
+    const firstCard = track.querySelector('.home-people-card');
+    if (!firstCard) return;
 
-    return () => clearInterval(interval);
+    const trackStyle = window.getComputedStyle(track);
+    const gap = parseFloat(trackStyle.gap || '24') || 24;
+    const cardWidth = firstCard.getBoundingClientRect().width;
+    const step = cardWidth + gap;
+    const visibleCards = Math.max(1, Math.floor((container.clientWidth + gap) / step));
+    const computedMax = Math.max(0, people.length - visibleCards);
+
+    setStepPx(step);
+    setMaxIndex(computedMax);
+    setCurrentIndex((prev) => Math.min(prev, computedMax));
   }, [people.length]);
 
-  // Get team member data from the API
-  const fetchPeople = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/people?limit=8`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch people');
-      }
-      const data = await response.json();
-      setPeople(data);
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    measureCarousel();
+    window.addEventListener('resize', measureCarousel);
+    return () => window.removeEventListener('resize', measureCarousel);
+  }, [measureCarousel]);
 
-  const handlePersonClick = (person) => {
-    navigate(`/people/${person._id}`);
-  };
+  useEffect(() => {
+    if (maxIndex <= 0) return;
+    const interval = setInterval(() => {
+      setCurrentIndex((prev) => (prev >= maxIndex ? 0 : prev + 1));
+    }, 4500);
+    return () => clearInterval(interval);
+  }, [maxIndex]);
 
-  const handleViewAllClick = () => {
-    navigate('/people');
-  };
-
-  const handleNextClick = () => {
-    setCurrentIndex((prevIndex) => {
-      const nextIndex = prevIndex + 1;
-      return nextIndex >= people.length ? 0 : nextIndex;
-    });
-  };
-
-  const handlePrevClick = () => {
-    setCurrentIndex((prevIndex) => {
-      const prevIndexNew = prevIndex - 1;
-      return prevIndexNew < 0 ? people.length - 1 : prevIndexNew;
-    });
-  };
+  const handlePersonClick = (person) => navigate(`/people/${person._id}`);
+  const handleNextClick = () => setCurrentIndex((prev) => (prev >= maxIndex ? 0 : prev + 1));
+  const handlePrevClick = () => setCurrentIndex((prev) => (prev <= 0 ? maxIndex : prev - 1));
 
   if (loading) {
     return (
@@ -82,85 +85,97 @@ const HomePeopleSection = () => {
   }
 
   if (error || people.length === 0) {
-    return null; // Don't show section if there's an error or no people
+    return null;
   }
 
   return (
     <section className="home-people-section">
       <div className="home-people-container">
-        {/* Header Section */}
         <div className="home-people-header">
           <div className="home-people-header-content">
             <h2>Meet Our Team</h2>
             <p>Discover the brilliant minds driving innovation and research in our laboratory</p>
           </div>
-          <button 
-            onClick={handleViewAllClick}
+          <button
+            type="button"
+            onClick={() => navigate('/people')}
             className="home-people-view-all-btn"
           >
             View All Team Members
           </button>
         </div>
 
-        {/* People Carousel */}
         <div className="home-people-carousel">
-          {/* Navigation Buttons */}
-          <button 
-            className="carousel-nav-btn prev-btn"
-            onClick={handlePrevClick}
-            aria-label="Previous team member"
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <path d="M15 18L9 12L15 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
-          
-          <button 
-            className="carousel-nav-btn next-btn"
-            onClick={handleNextClick}
-            aria-label="Next team member"
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <path d="M9 18L15 12L9 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
+          {maxIndex > 0 && (
+            <>
+              <button
+                type="button"
+                className="carousel-nav-btn prev-btn"
+                onClick={handlePrevClick}
+                aria-label="Previous team member"
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path d="M15 18L9 12L15 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
 
-          <div className="home-people-track-container">
-            <div 
+              <button
+                type="button"
+                className="carousel-nav-btn next-btn"
+                onClick={handleNextClick}
+                aria-label="Next team member"
+              >
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path d="M9 18L15 12L9 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </>
+          )}
+
+          <div className="home-people-track-container" ref={containerRef}>
+            <div
+              ref={trackRef}
               className="home-people-track"
               style={{
-                transform: `translateX(-${currentIndex * (320 + 24)}px)`, // card width + gap
-                transition: 'transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
+                transform: `translateX(-${currentIndex * stepPx}px)`,
+                transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
               }}
             >
-              {people.map((person, index) => (
-                <div 
-                  key={person._id} 
+              {people.map((person) => (
+                <div
+                  key={person._id}
                   className="home-people-card"
                   onClick={() => handlePersonClick(person)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handlePersonClick(person);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
                 >
                   <div className="home-people-card-image">
-                    <img 
-                      src={person.image || '/default-avatar.svg'} 
+                    <img
+                      src={person.image || '/default-avatar.svg'}
                       alt={person.name}
                       onError={(e) => {
-                        e.target.src = '/default-avatar.svg';
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/default-avatar.svg';
                       }}
                     />
                   </div>
                   <div className="home-people-card-content">
                     <h3>{person.name}</h3>
                     <p className="home-people-position">{person.position}</p>
-                    <p className="home-people-department">{person.department}</p>
+                    {person.department && (
+                      <p className="home-people-department">{person.department}</p>
+                    )}
                     {person.expertise && person.expertise.length > 0 && (
                       <div className="home-people-expertise">
-                        <span className="expertise-tag">
-                          {person.expertise[0]}
-                        </span>
+                        <span className="expertise-tag">{person.expertise[0]}</span>
                         {person.expertise.length > 1 && (
-                          <span className="expertise-more">
-                            +{person.expertise.length - 1}
-                          </span>
+                          <span className="expertise-more">+{person.expertise.length - 1}</span>
                         )}
                       </div>
                     )}

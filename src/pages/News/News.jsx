@@ -1,88 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import NewsCard from '../../components/NewsCard';
 import LoadingScreen from '../../components/LoadingScreen';
+import { newsApi } from '../../services/api';
 import './News.css';
 
-// News page - showing all our lab updates and announcements
-// I wanted filtering and smooth transitions to make browsing easy
 const News = () => {
   const [news, setNews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [categories, setCategories] = useState([]);
-  const [isUpdating, setIsUpdating] = useState(false); // For smooth category transitions
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [categories, setCategories] = useState(['all']);
+  const [search, setSearch] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
 
-  // Load news when component mounts or category changes
   useEffect(() => {
-    if (isInitialLoad) {
-      fetchNews();
-      fetchCategories();
-      setIsInitialLoad(false);
-    } else {
-      // Smooth loading animation when switching categories
-      setIsUpdating(true);
-      setTimeout(() => {
-        fetchNews();
-      }, 150); // Brief delay for visual transition
-    }
-  }, [selectedCategory]);
+    const controller = new AbortController();
+    newsApi
+      .categories(controller.signal)
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setCategories(['all', ...data]);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
-  // Get news articles, optionally filtered by category
-  const fetchNews = async () => {
-    try {
-      if (isInitialLoad) {
-        setLoading(true); // Full loading screen on first visit
-      }
-      const response = await fetch(
-        `${import.meta.env.VITE_API_URL}/api/news${selectedCategory !== 'all' ? `?category=${selectedCategory}` : ''}`
-      );
-      if (!response.ok) {
-        throw new Error('Failed to fetch news');
-      }
-      const data = await response.json();
-      
-      // Sort articles: Featured first, then by date (latest to oldest)
-      const sortedNews = data.sort((a, b) => {
-        // If one is featured and the other isn't, featured comes first
-        if (a.featured && !b.featured) return -1;
-        if (!a.featured && b.featured) return 1;
-        
-        // If both are featured or both are not featured, sort by date (latest first)
-        const dateA = new Date(a.publishDate);
-        const dateB = new Date(b.publishDate);
-        return dateB - dateA; // Latest first (descending order)
-      });
-      
-      setNews(sortedNews);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      if (isInitialLoad) {
+  useEffect(() => {
+    const controller = new AbortController();
+    let isFirst = loading;
+
+    async function loadNews() {
+      try {
+        if (!isFirst) setIsUpdating(true);
+        setError(null);
+        const data = await newsApi.list(
+          { category: selectedCategory },
+          controller.signal
+        );
+        const sortedNews = [...(data || [])].sort((a, b) => {
+          if (a.featured && !b.featured) return -1;
+          if (!a.featured && b.featured) return 1;
+          return new Date(b.publishDate) - new Date(a.publishDate);
+        });
+        setNews(sortedNews);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setError(err.message || 'Failed to fetch news');
+        }
+      } finally {
         setLoading(false);
-      } else {
         setIsUpdating(false);
       }
     }
-  };
 
-  const fetchCategories = async () => {
-    try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/news/categories/all`);
-      if (response.ok) {
-        const data = await response.json();
-        setCategories(['all', ...data]);
-      }
-    } catch (err) {
-      console.error('Failed to fetch categories:', err);
-    }
-  };
+    loadNews();
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory]);
+
+  const filteredNews = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return news;
+    return news.filter((item) => {
+      const haystack = [item.title, item.excerpt, item.author, ...(item.tags || [])]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [news, search]);
 
   if (loading) {
     return (
-      <LoadingScreen 
-        message="Loading Latest News" 
+      <LoadingScreen
+        message="Loading Latest News"
         subMessage="Fetching the most recent updates and developments from our laboratory..."
       />
     );
@@ -115,11 +107,23 @@ const News = () => {
         </div>
 
         <div className="news-filters">
+          <div className="max-w-md mx-auto mb-4">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search articles by title, author, or tag..."
+              aria-label="Search news articles"
+              className="w-full rounded-xl bg-white/5 border border-white/15 px-4 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
+            />
+          </div>
+
           <div className="category-filters">
             <span className="filter-label">Filter by category:</span>
             {categories.map((category) => (
               <button
                 key={category}
+                type="button"
                 className={`category-filter ${selectedCategory === category ? 'active' : ''}`}
                 onClick={() => setSelectedCategory(category)}
               >
@@ -130,26 +134,21 @@ const News = () => {
         </div>
 
         <div className={`news-content ${isUpdating ? 'updating' : 'updated'}`}>
-          {news.length === 0 ? (
+          {filteredNews.length === 0 ? (
             <div className="no-news">
               <h3>No news articles found</h3>
               <p>
-                {selectedCategory === 'all' 
-                  ? 'No news articles have been published yet.' 
-                  : `No news articles found in the "${selectedCategory}" category.`
-                }
-              </p>
-              <p className="hint">
-                Add some news articles to the database to see them here!
+                {search
+                  ? `No articles matched "${search}".`
+                  : selectedCategory === 'all'
+                    ? 'No news articles have been published yet. Check back soon!'
+                    : `No news articles found in the "${selectedCategory}" category.`}
               </p>
             </div>
           ) : (
             <div className="news-grid">
-              {news.map((newsItem) => (
-                <NewsCard 
-                  key={newsItem._id} 
-                  news={newsItem}
-                />
+              {filteredNews.map((newsItem) => (
+                <NewsCard key={newsItem._id} news={newsItem} />
               ))}
             </div>
           )}

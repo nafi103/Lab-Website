@@ -1,120 +1,180 @@
 import express from 'express';
-import mongoose from 'mongoose';
 import cors from 'cors';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-// Bringing in all my route handlers - keeping things organized
+import { connectDB, ensureDbConnected } from './config/db.js';
+import authRoutes from './routes/auth.js';
 import peopleRoutes from './routes/people.js';
 import newsRoutes from './routes/news.js';
 import publicationsRoutes from './routes/publications.js';
+import settingsRoutes from './routes/settings.js';
+import uploadRoutes from './routes/upload.js';
 
-// Loading up environment variables - keeping secrets safe
 dotenv.config();
 
-// This little trick helps me get __dirname in ES modules
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
-// CORS setup - had to figure this out for deployment headaches!
-const allowedOrigins = [
-  'http://localhost:5173', // My local dev environment
-  'https://research-lab-website.netlify.app', // Production frontend
-  'https://*.netlify.app' // Just in case I change the domain later
+app.set('trust proxy', 1);
+
+// Security headers
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+
+// Strict CORS configuration (env-driven + safe wildcard matching)
+const defaultOrigins = [
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'https://research-lab-website.netlify.app',
+  'https://*.netlify.app',
 ];
 
-app.use(cors({
-  origin: function (origin, callback) {
-    // I allow requests with no origin for mobile apps and testing tools
-    if (!origin) return callback(null, true);
-    
-    // Check if the origin is in my allowed list (with wildcard support)
-    if (allowedOrigins.some(allowedOrigin => {
-      if (allowedOrigin.includes('*')) {
-        const regex = new RegExp(allowedOrigin.replace('*', '.*'));
-        return regex.test(origin);
-      }
-      return allowedOrigin === origin;
-    })) {
-      return callback(null, true);
+const allowedOrigins = (process.env.CORS_ORIGINS || defaultOrigins.join(','))
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+function isOriginAllowed(origin) {
+  return allowedOrigins.some((pattern) => {
+    if (pattern.includes('*')) {
+      // Escape regex metacharacters except '*', then anchor ^...$ and disallow '/' or '@' in wildcard segment
+      const escaped = pattern
+        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*/g, '[a-zA-Z0-9-]+');
+      return new RegExp(`^${escaped}$`).test(origin);
     }
-    
-    const msg = 'The CORS policy for this site does not allow access from the specified Origin.';
-    return callback(new Error(msg), false);
-  },
-  credentials: true
-}));
+    return pattern === origin;
+  });
+}
 
-// Essential middleware for parsing request bodies
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by CORS policy'), false);
+    },
+    credentials: true,
+  })
+);
 
-// Serving static files like images from the public folder
-app.use(express.static(path.join(__dirname, '../public')));
-
-// Connecting to MongoDB - works both locally and with Atlas
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/lab-website')
-.then(() => {
-  console.log('Connected to MongoDB');
-  // I like to see what database I'm connected to
-  const dbName = mongoose.connection.db.databaseName;
-  const isAtlas = process.env.MONGODB_URI && process.env.MONGODB_URI.includes('mongodb+srv');
-  console.log(`Database: ${dbName}`);
-  console.log(`Connection Type: ${isAtlas ? 'Cloud (MongoDB Atlas)' : 'Local'}`);
-})
-.catch((error) => console.error('MongoDB connection error:', error));
-
-// Setting up my API routes - keeping everything organized by resource
-app.use('/api/people', peopleRoutes);
-app.use('/api/news', newsRoutes);
-app.use('/api/publications', publicationsRoutes);
-
-// Quick health check endpoint - useful for monitoring
-app.get('/api/test', (req, res) => {
-  res.json({ message: 'Server is working!' });
+// Rate limiting
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many requests. Please try again shortly.' },
 });
 
-// Root endpoint for Vercel deployment - shows available endpoints
-app.get('/', (req, res) => {
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many login attempts. Please wait 15 minutes and try again.' },
+});
+
+app.use('/api', apiLimiter);
+app.use('/api/auth/login', authLimiter);
+
+// Body & cookie parsers
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(cookieParser());
+
+// Static files (local dev fallback)
+app.use(express.static(path.join(__dirname, '../public')));
+
+// Health check endpoints (no DB required)
+app.get('/api/test', (_req, res) => {
+  res.json({ message: 'Server is working!', status: 'ok' });
+});
+
+app.get('/', (_req, res) => {
   res.json({
     message: 'Research Lab API Server',
     status: 'running',
     endpoints: {
-      test: '/api/test',
-      news: '/api/news',
+      health: '/api/test',
+      auth: '/api/auth',
       people: '/api/people',
-      publications: '/api/publications'
-    }
+      news: '/api/news',
+      publications: '/api/publications',
+      settings: '/api/settings',
+      upload: '/api/upload',
+    },
   });
 });
 
-// Debug endpoint to see all registered routes - handy during development
-app.get('/api/routes', (req, res) => {
-  const routes = [];
-  app._router.stack.forEach((middleware) => {
-    if (middleware.route) {
-      routes.push(`${Object.keys(middleware.route.methods)} ${middleware.route.path}`);
-    } else if (middleware.name === 'router') {
-      middleware.handle.stack.forEach((handler) => {
-        if (handler.route) {
-          routes.push(`${Object.keys(handler.route.methods)} ${middleware.regexp}${handler.route.path}`);
-        }
-      });
-    }
-  });
-  res.json({ routes });
+// Ensure MongoDB connection is ready for all database-backed routes (Vercel serverless safe)
+app.use('/api/auth', ensureDbConnected, authRoutes);
+app.use('/api/people', ensureDbConnected, peopleRoutes);
+app.use('/api/news', ensureDbConnected, newsRoutes);
+app.use('/api/publications', ensureDbConnected, publicationsRoutes);
+app.use('/api/settings', ensureDbConnected, settingsRoutes);
+app.use('/api/upload', ensureDbConnected, uploadRoutes);
+
+// 404 handler for unknown API endpoints
+app.use('/api', (_req, res) => {
+  res.status(404).json({ message: 'API endpoint not found' });
 });
 
-// Only start the server locally - Vercel handles this in production
+// Centralized error handler
+app.use((err, _req, res, _next) => {
+  if (err.message === 'Origin not allowed by CORS policy') {
+    return res.status(403).json({ message: err.message });
+  }
+  if (err.name === 'CastError') {
+    return res.status(400).json({ message: 'Invalid resource identifier' });
+  }
+  if (err.name === 'ValidationError') {
+    const firstMsg = Object.values(err.errors || {})[0]?.message || err.message;
+    return res.status(400).json({ message: firstMsg });
+  }
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyPattern || err.keyValue || {})[0] || 'field';
+    return res.status(409).json({
+      message: `A record with this ${field} already exists`,
+    });
+  }
+
+  console.error('Unhandled API error:', err);
+  res.status(err.status || 500).json({
+    message:
+      process.env.NODE_ENV === 'production'
+        ? 'Internal server error'
+        : err.message || 'Internal server error',
+  });
+});
+
+// Start locally; Vercel imports default export directly
 if (process.env.NODE_ENV !== 'production') {
-  app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-  });
+  connectDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Server is running on port ${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Initial MongoDB connection failed (server starting anyway):', error.message);
+      app.listen(PORT, () => {
+        console.log(`Server is running on port ${PORT}`);
+      });
+    });
 }
 
-// Exporting for Vercel serverless deployment
 export default app;

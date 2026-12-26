@@ -1,104 +1,74 @@
-import React from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
-import Navbar from './components/Navbar/Navbar'
-import Footer from './components/Footer/Footer'
-import PersonDetail from './components/PersonDetail/PersonDetail'
-import NewsDetail from './components/NewsDetail/NewsDetail'
-import { Home, About, People, News, Publications } from './pages'
-import './App.css'
-import './styles/global.css'
-import './styles/background.css'
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { SiteSettingsProvider } from './context/SiteSettingsContext';
+import { ToastProvider } from './components/Admin/ui/ToastProvider';
 
-// This is the main App component - basically the heart of my website
-// I'm using React Router to handle all the different pages and navigation
+import PublicLayout from './components/Layout/PublicLayout';
+import AdminLayout from './components/Admin/AdminLayout';
+import ProtectedRoute from './components/Admin/ProtectedRoute';
+
+import PersonDetail from './components/PersonDetail/PersonDetail';
+import NewsDetail from './components/NewsDetail/NewsDetail';
+import { Home, About, People, News, Publications } from './pages';
+import NotFound from './pages/NotFound/NotFound';
+
+import AdminLogin from './pages/Admin/AdminLogin';
+import AdminDashboard from './pages/Admin/AdminDashboard';
+import AdminPeople from './pages/Admin/AdminPeople';
+import AdminPublications from './pages/Admin/AdminPublications';
+import AdminNews from './pages/Admin/AdminNews';
+import AdminSettings from './pages/Admin/AdminSettings';
+import AdminUsers from './pages/Admin/AdminUsers';
+
+import './App.css';
+import './styles/global.css';
+import './styles/background.css';
+
 function App() {
   return (
-    <Router>
-      <div className="App">
-        {/* Navigation stays consistent across all pages */}
-        <Navbar />
-        <Routes>
-          {/* Home page - where visitors first land */}
-          <Route path="/" element={<Home />} />
-          
-          {/* News section - I wanted to keep users updated on lab activities */}
-          <Route 
-            path="/news" 
-            element={
-              <main className="main-content">
-                <div className="container">
-                  <News />
-                </div>
-              </main>
-            } 
-          />
-          
-          {/* Publications page - showcasing our research work */}
-          <Route 
-            path="/publications" 
-            element={
-              <main className="main-content">
-                <div className="container">
-                  <Publications />
-                </div>
-              </main>
-            } 
-          />
-          
-          {/* People page - meet the team behind the research */}
-          <Route 
-            path="/people" 
-            element={
-              <main className="main-content">
-                <div className="container">
-                  <People />
-                </div>
-              </main>
-            } 
-          />
-          
-          {/* Individual person detail page - dynamic routing with :id parameter */}
-          {/* Individual person detail page - dynamic routing with :id parameter */}
-          <Route 
-            path="/people/:id" 
-            element={
-              <main className="main-content">
-                <div className="container">
-                  <PersonDetail />
-                </div>
-              </main>
-            } 
-          />
-          
-          {/* News detail page - for reading full news articles */}
-          <Route 
-            path="/news/:id" 
-            element={
-              <main className="main-content">
-                <div className="container">
-                  <NewsDetail />
-                </div>
-              </main>
-            } 
-          />
-          
-          {/* About page - telling our story and mission */}
-          <Route 
-            path="/about" 
-            element={
-              <main className="main-content">
-                <div className="container">
-                  <About />
-                </div>
-              </main>
-            } 
-          />
-        </Routes>
-        {/* Footer appears on every page for consistency */}
-        <Footer />
-      </div>
-    </Router>
-  )
+    <AuthProvider>
+      <SiteSettingsProvider>
+        <ToastProvider>
+          <Router>
+            <Routes>
+              {/* Public Website */}
+              <Route element={<PublicLayout />}>
+                <Route path="/" element={<Home />} />
+                <Route path="/news" element={<News />} />
+                <Route path="/news/:id" element={<NewsDetail />} />
+                <Route path="/publications" element={<Publications />} />
+                <Route path="/people" element={<People />} />
+                <Route path="/people/:id" element={<PersonDetail />} />
+                <Route path="/about" element={<About />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+
+              {/* Admin Authentication */}
+              <Route path="/admin/login" element={<AdminLogin />} />
+
+              {/* Protected Admin Dashboard */}
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute>
+                    <AdminLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<AdminDashboard />} />
+                <Route path="people" element={<AdminPeople />} />
+                <Route path="publications" element={<AdminPublications />} />
+                <Route path="news" element={<AdminNews />} />
+                <Route path="settings" element={<AdminSettings />} />
+                <Route path="users" element={<AdminUsers />} />
+              </Route>
+            </Routes>
+          </Router>
+        </ToastProvider>
+      </SiteSettingsProvider>
+    </AuthProvider>
+  );
 }
 
-export default App
+export default App;

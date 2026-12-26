@@ -1,80 +1,72 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LoadingScreen from '../LoadingScreen';
+import { newsApi } from '../../services/api';
 import './HomeNewsSection.css';
 
-// Home page news section - keeping visitors updated with our latest happenings
-// I wanted to show the most important and recent news right on the homepage
 const HomeNewsSection = () => {
   const [news, setNews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const navigate = useNavigate();
 
-  // Load news when component mounts
   useEffect(() => {
-    fetchLatestNews();
-  }, []);
-
-  // Get the latest news from our API
-  const fetchLatestNews = async () => {
-    try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/news`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch news');
+    const controller = new AbortController();
+    async function fetchLatestNews() {
+      try {
+        const data = await newsApi.list({ limit: 4 }, controller.signal);
+        const sortedNews = [...(data || [])].sort((a, b) => {
+          if (a.featured && !b.featured) return -1;
+          if (!a.featured && b.featured) return 1;
+          return new Date(b.publishDate) - new Date(a.publishDate);
+        });
+        setNews(sortedNews.slice(0, 4));
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setError(err.message || 'Failed to fetch news');
+        }
+      } finally {
+        setLoading(false);
       }
-      const data = await response.json();
-      
-      // Smart sorting: featured articles first, then by recency
-      const sortedNews = data.sort((a, b) => {
-        if (a.featured && !b.featured) return -1;
-        if (!a.featured && b.featured) return 1;
-        const dateA = new Date(a.publishDate);
-        const dateB = new Date(b.publishDate);
-        return dateB - dateA; // Newest first
-      });
-      
-      // Only show 4 articles on homepage to keep it clean
-      setNews(sortedNews.slice(0, 4));
-    } catch (err) {
-      setError(err.message);
-      console.error('Error fetching news:', err);
-    } finally {
-      setLoading(false);
     }
-  };
+    fetchLatestNews();
+    return () => controller.abort();
+  }, []);
 
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
     });
   };
 
-  const handleViewAllNews = () => {
-    navigate('/news');
-  };
+  const handleNewsClick = (newsId) => navigate(`/news/${newsId}`);
 
-  const handleNewsClick = (newsId) => {
-    navigate(`/news/${newsId}`);
+  const handleKeyDown = (e, newsId) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleNewsClick(newsId);
+    }
   };
 
   return (
     <section className="home-news-section">
       <div className="home-news-container">
-        {/* Header Section with Title, Paragraph and Button */}
         <div className="home-news-header">
           <div className="home-news-header-content">
             <h2>Latest News</h2>
             <p>Stay updated with our latest research developments and achievements</p>
           </div>
-          <button className="view-all-news-btn" onClick={handleViewAllNews}>
+          <button
+            type="button"
+            className="view-all-news-btn"
+            onClick={() => navigate('/news')}
+          >
             View All News
           </button>
         </div>
 
-        {/* News Content Section */}
         <div className="home-news-content-wrapper">
           {loading ? (
             <div className="home-news-loading">
@@ -87,14 +79,21 @@ const HomeNewsSection = () => {
           ) : news.length > 0 ? (
             <div className="home-news-content">
               <div className="home-news-grid">
-                {/* Left - Featured/Main News */}
-                <div className="home-news-main" onClick={() => handleNewsClick(news[0]._id)}>
+                {/* Main Featured News */}
+                <div
+                  className="home-news-main"
+                  onClick={() => handleNewsClick(news[0]._id)}
+                  onKeyDown={(e) => handleKeyDown(e, news[0]._id)}
+                  role="button"
+                  tabIndex={0}
+                >
                   <div className="home-news-main-image">
-                    <img 
-                      src={news[0].image || '/default-news-image.jpg'} 
+                    <img
+                      src={news[0].image || '/default-news.svg'}
                       alt={news[0].title}
                       onError={(e) => {
-                        e.target.src = '/default-news-image.jpg';
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = '/default-news.svg';
                       }}
                     />
                     {news[0].featured && <span className="featured-badge">Featured</span>}
@@ -102,7 +101,7 @@ const HomeNewsSection = () => {
                   <div className="home-news-main-content">
                     <div className="home-news-category">{news[0].category}</div>
                     <h3>{news[0].title}</h3>
-                    <p className="home-news-excerpt">{news[0].excerpt}</p>
+                    {news[0].excerpt && <p className="home-news-excerpt">{news[0].excerpt}</p>}
                     <div className="home-news-meta">
                       <span className="home-news-date">{formatDate(news[0].publishDate)}</span>
                       <span className="home-news-author">By {news[0].author}</span>
@@ -110,29 +109,37 @@ const HomeNewsSection = () => {
                   </div>
                 </div>
 
-                {/* Right - Secondary News */}
+                {/* Secondary News */}
                 <div className="home-news-secondary">
-                  {news.slice(1, 4).map((newsItem, index) => (
-                    <div 
-                      key={newsItem._id} 
+                  {news.slice(1, 4).map((newsItem) => (
+                    <div
+                      key={newsItem._id}
                       className="home-news-item"
                       onClick={() => handleNewsClick(newsItem._id)}
+                      onKeyDown={(e) => handleKeyDown(e, newsItem._id)}
+                      role="button"
+                      tabIndex={0}
                     >
                       <div className="home-news-item-image">
-                        <img 
-                          src={newsItem.image || '/default-news-image.jpg'} 
+                        <img
+                          src={newsItem.image || '/default-news.svg'}
                           alt={newsItem.title}
                           onError={(e) => {
-                            e.target.src = '/default-news-image.jpg';
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = '/default-news.svg';
                           }}
                         />
-                        {newsItem.featured && <span className="featured-badge-small">Featured</span>}
+                        {newsItem.featured && (
+                          <span className="featured-badge-small">Featured</span>
+                        )}
                       </div>
                       <div className="home-news-item-content">
                         <div className="home-news-category">{newsItem.category}</div>
                         <h4>{newsItem.title}</h4>
                         <div className="home-news-meta">
-                          <span className="home-news-date">{formatDate(newsItem.publishDate)}</span>
+                          <span className="home-news-date">
+                            {formatDate(newsItem.publishDate)}
+                          </span>
                         </div>
                       </div>
                     </div>

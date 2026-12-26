@@ -1,48 +1,105 @@
 import mongoose from 'mongoose';
 
-// Person model - defining the structure for team member data
-// I moved this from server.js to keep things organized
-const personSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: true // Everyone needs a name!
+const awardSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    year: { type: String, required: false, trim: true },
   },
-  position: {
-    type: String,
-    required: true // Job title or role in the lab
-  },
-  email: {
-    type: String,
-    required: true,
-    unique: true // Each person should have a unique email
-  },
-  phone: {
-    type: String,
-    required: false // Phone is optional - some people prefer privacy
-  },
-  bio: {
-    type: String,
-    required: false // Not everyone likes writing bios
-  },
-  image: {
-    type: String,
-    required: false // Profile picture path - defaults to avatar if not provided
-  },
-  expertise: [{
-    type: String // Array of skills/expertise areas
-  }],
-  education: {
-    type: String,
-    required: false // Academic background info
-  },
-  joinDate: {
-    type: Date,
-    default: Date.now // When they joined the lab
-  }
-}, {
-  timestamps: true // Automatically adds createdAt and updatedAt fields
-});
+  { _id: false }
+);
 
-const Person = mongoose.model('Person', personSchema);
+const personPublicationSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    journal: { type: String, required: false, trim: true },
+    year: { type: String, required: false, trim: true },
+  },
+  { _id: false }
+);
+
+const personSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    position: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    department: {
+      type: String,
+      required: false,
+      trim: true,
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    phone: {
+      type: String,
+      required: false,
+      trim: true,
+    },
+    office: {
+      type: String,
+      required: false,
+      trim: true,
+    },
+    bio: {
+      type: String,
+      required: false,
+    },
+    image: {
+      type: String,
+      required: false,
+      trim: true,
+    },
+    expertise: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+    education: {
+      type: String,
+      required: false,
+    },
+    joinDate: {
+      type: Date,
+      default: Date.now,
+    },
+    status: {
+      type: String,
+      enum: ['active', 'alumni'],
+      default: 'active',
+    },
+    displayOrder: {
+      type: Number,
+      default: 0,
+    },
+    socialLinks: {
+      googleScholar: { type: String, trim: true },
+      github: { type: String, trim: true },
+      linkedin: { type: String, trim: true },
+      orcid: { type: String, trim: true },
+      website: { type: String, trim: true },
+    },
+    awards: [awardSchema],
+    publications: [personPublicationSchema],
+  },
+  {
+    timestamps: true,
+  }
+);
+
+personSchema.index({ status: 1, displayOrder: 1, createdAt: -1 });
+
+const Person = mongoose.models.Person || mongoose.model('Person', personSchema);
 
 export default Person;

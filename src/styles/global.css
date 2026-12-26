@@ -1,6 +1,5 @@
-/* Global styles and reusable classes */
+/* Global styles and reusable classes for the public website */
 
-/* CSS Variables */
 :root {
   --primary: #0ea5e9;
   --secondary: #06b6d4;
@@ -12,19 +11,8 @@
   --text-muted: #a0a0a0;
 }
 
-/* Reset */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-html {
-  scroll-behavior: smooth;
-}
-
-/* Global Typography */
-h1 {
+/* Scope public typography to .public-layout so Admin Dashboard Tailwind styles stay clean */
+.public-layout h1 {
   font-size: 3.5rem;
   font-weight: 800;
   color: #ffffff;
@@ -43,7 +31,7 @@ h1 {
   letter-spacing: -0.025em;
 }
 
-h2 {
+.public-layout h2 {
   font-size: 2.3rem;
   font-weight: 700;
   margin-bottom: 1.5rem;
@@ -59,7 +47,7 @@ h2 {
   line-height: 1.2;
 }
 
-h3{
+.public-layout h3 {
   font-size: 1.7rem;
   font-weight: 700;
   margin-bottom: 1.5rem;
@@ -75,7 +63,7 @@ h3{
   line-height: 1.2;
 }
 
-p {
+.public-layout p {
   font-size: 1.1rem;
   margin-bottom: 1rem;
   color: #b8b8d0;
@@ -88,22 +76,21 @@ p {
 .page-wrapper {
   width: 100%;
   min-height: 100vh;
-  padding-top: 6rem; /* Universal gap below navbar (96px) */
+  padding-top: 6rem;
   padding-bottom: 2rem;
 }
 
 .page-content {
   max-width: 1250px;
-  padding: 6rem 0 2rem 0; /* Universal gap below navbar */
+  padding: 6rem 0 2rem 0;
   width: 100%;
-  margin: 0 auto; /* Center the content */
+  margin: 0 auto;
   position: relative;
   animation: fadeInUp 0.8s ease-out forwards;
   opacity: 0;
   transform: translateY(30px);
 }
 
-/* Fade in animation */
 @keyframes fadeInUp {
   to {
     opacity: 1;
@@ -141,41 +128,39 @@ p {
   opacity: 0.3;
 }
 
-/* Contact Section */
 .contact-section {
   margin-top: 3rem;
   padding-top: 2rem;
 }
 
-/* Global Responsive */
 @media (max-width: 768px) {
   .page-wrapper {
-    padding-top: 5.5rem; /* Slightly less on tablets */
+    padding-top: 5.5rem;
   }
-  
+
   .page-content {
     max-width: 750px;
-    padding: 5.5rem 1rem 2rem 1rem; /* Adjust padding for tablets */
+    padding: 5.5rem 1rem 2rem 1rem;
     margin: 0 auto;
   }
-  
+
   .main-content {
     min-height: calc(100vh - 70px);
     padding: 0;
   }
-  
-  h1 {
+
+  .public-layout h1 {
     font-size: 2.8rem;
   }
-  
-  h2 {
+
+  .public-layout h2 {
     font-size: 2rem;
   }
-  
-  p {
+
+  .public-layout p {
     font-size: 1rem;
   }
-  
+
   .container {
     padding: 1.5rem 15px;
   }
@@ -183,27 +168,27 @@ p {
 
 @media (max-width: 480px) {
   .page-wrapper {
-    padding-top: 5rem; /* Even less on mobile */
+    padding-top: 5rem;
   }
-  
+
   .page-content {
     max-width: 450px;
-    padding: 5rem 0.75rem 1.5rem 0.75rem; /* Adjust padding for mobile */
+    padding: 5rem 0.75rem 1.5rem 0.75rem;
     margin: 0 auto;
   }
-  
-  h1 {
+
+  .public-layout h1 {
     font-size: 2.2rem;
   }
-  
-  h2 {
+
+  .public-layout h2 {
     font-size: 1.8rem;
   }
-  
+
   .container {
     padding: 1rem 10px;
   }
-  
+
   .main-content {
     padding: 0;
   }

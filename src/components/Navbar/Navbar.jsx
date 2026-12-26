@@ -1,88 +1,69 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import './Navbar.css';
-import logo from '../../assets/react.svg';
+import defaultLogo from '../../assets/react.svg';
+import { useSiteSettings } from '../../context/SiteSettingsContext';
 
-// Main navigation component - I wanted this to be responsive and clean
 const Navbar = () => {
-  // Track whether mobile menu is open or closed
   const [isOpen, setIsOpen] = useState(false);
-  const location = useLocation(); // This helps me highlight the current page
+  const location = useLocation();
+  const { settings } = useSiteSettings();
 
-  // Simple function to toggle mobile menu visibility
-  const toggleMenu = () => {
-    setIsOpen(!isOpen);
-  };
+  const toggleMenu = () => setIsOpen((prev) => !prev);
+  const closeMenu = () => setIsOpen(false);
 
-  // Helper to check if we're on the current page (for styling active links)
   const isActive = (path) => {
-    return location.pathname === path;
+    if (path === '/') return location.pathname === '/';
+    return location.pathname === path || location.pathname.startsWith(`${path}/`);
   };
 
   return (
-    <nav className="navbar">
+    <nav className="navbar" aria-label="Primary navigation">
       <div className="navbar-container">
-        {/* Logo section - clicking takes you back to home */}
         <div className="navbar-logo">
-          <Link to="/">
-            <img src={logo} alt="Lab Logo" className="logo-image" />
+          <Link to="/" onClick={closeMenu} aria-label={`${settings.labName || 'Research Lab'} Home`}>
+            <img
+              src={settings.logoUrl || defaultLogo}
+              alt={`${settings.labName || 'Lab'} Logo`}
+              className="logo-image"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = defaultLogo;
+              }}
+            />
           </Link>
         </div>
 
-        {/* Hamburger menu for mobile - those three lines that become an X */}
-        <div className="mobile-menu-icon" onClick={toggleMenu}>
+        <button
+          type="button"
+          className="mobile-menu-icon"
+          onClick={toggleMenu}
+          aria-expanded={isOpen}
+          aria-label="Toggle navigation menu"
+        >
           <span className={isOpen ? 'bar open' : 'bar'}></span>
           <span className={isOpen ? 'bar open' : 'bar'}></span>
           <span className={isOpen ? 'bar open' : 'bar'}></span>
-        </div>
+        </button>
 
-        {/* Main navigation menu - responsive for both desktop and mobile */}
         <ul className={isOpen ? 'nav-menu active' : 'nav-menu'}>
-          <li className="nav-item">
-            <Link 
-              to="/" 
-              className={`nav-link ${isActive('/') ? 'nav-link-active' : ''}`} 
-              onClick={toggleMenu} // Close mobile menu when link is clicked
-            >
-              Home
-            </Link>
-          </li>
-          <li className="nav-item">
-            <Link 
-              to="/publications" 
-              className={`nav-link ${isActive('/publications') ? 'nav-link-active' : ''}`} 
-              onClick={toggleMenu}
-            >
-              Publications
-            </Link>
-          </li>
-          <li className="nav-item">
-            <Link 
-              to="/news" 
-              className={`nav-link ${isActive('/news') ? 'nav-link-active' : ''}`} 
-              onClick={toggleMenu}
-            >
-              News
-            </Link>
-          </li>
-          <li className="nav-item">
-            <Link 
-              to="/people" 
-              className={`nav-link ${isActive('/people') ? 'nav-link-active' : ''}`} 
-              onClick={toggleMenu}
-            >
-              People
-            </Link>
-          </li>
-          <li className="nav-item">
-            <Link 
-              to="/about" 
-              className={`nav-link ${isActive('/about') ? 'nav-link-active' : ''}`} 
-              onClick={toggleMenu}
-            >
-              About
-            </Link>
-          </li>
+          {[
+            { to: '/', label: 'Home' },
+            { to: '/publications', label: 'Publications' },
+            { to: '/news', label: 'News' },
+            { to: '/people', label: 'People' },
+            { to: '/about', label: 'About' },
+          ].map(({ to, label }) => (
+            <li key={to} className="nav-item">
+              <Link
+                to={to}
+                className={`nav-link ${isActive(to) ? 'nav-link-active' : ''}`}
+                onClick={closeMenu}
+              >
+                {label}
+              </Link>
+            </li>
+          ))}
         </ul>
       </div>
     </nav>

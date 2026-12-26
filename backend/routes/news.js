@@ -1,82 +1,169 @@
 import express from 'express';
+import { z } from 'zod';
 import News from '../models/News.js';
+import { requireAuth, optionalAuth } from '../middleware/auth.js';
+import {
+  validateBody,
+  validateObjectId,
+  safeUrlSchema,
+  escapeRegex,
+} from '../middleware/validate.js';
 
 const router = express.Router();
 
-// Get all news articles with optional filtering
-router.get('/', async (req, res) => {
+const NEWS_CATEGORIES = [
+  'Research',
+  'Publication',
+  'Event',
+  'Award',
+  'Conference',
+  'Collaboration',
+  'General',
+];
+
+const newsBodySchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(250),
+  content: z.string().min(1, 'Content is required'),
+  excerpt: z.string().trim().max(1000).optional().default(''),
+  category: z.enum(NEWS_CATEGORIES),
+  author: z.string().trim().min(1, 'Author is required').max(120),
+  image: safeUrlSchema.default(''),
+  tags: z.array(z.string().trim().min(1)).optional().default([]),
+  publishDate: z.union([z.string(), z.date()]).optional(),
+  featured: z.boolean().optional().default(false),
+  status: z.enum(['published', 'draft']).optional().default('published'),
+  readTime: z.coerce.number().int().min(1).max(120).optional(),
+});
+
+function estimateReadTime(content) {
+  const plain = String(content).replace(/<[^>]*>/g, ' ').trim();
+  const words = plain ? plain.split(/\s+/).length : 0;
+  return Math.max(1, Math.ceil(words / 200));
+}
+
+// GET /api/news/categories/all - Distinct categories for published news
+router.get('/categories/all', async (_req, res, next) => {
   try {
-    const { category, featured, limit } = req.query;
-    let query = {}; // Start with empty query object
-    
-    // Filter by category if specified (and not 'all')
+    const categories = await News.distinct('category', {
+      $or: [{ status: 'published' }, { status: { $exists: false } }],
+    });
+    res.json(categories);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/news - List news articles with optional filters
+router.get('/', optionalAuth, async (req, res, next) => {
+  try {
+    const { category, featured, limit, search, status, includeDrafts } = req.query;
+    const andFilters = [];
+
+    // Only authenticated admins can view drafts
+    const canSeeDrafts = Boolean(req.admin) && (includeDrafts === 'true' || status === 'draft');
+    if (canSeeDrafts) {
+      if (status === 'draft') {
+        andFilters.push({ status: 'draft' });
+      } else if (status === 'published') {
+        andFilters.push({ $or: [{ status: 'published' }, { status: { $exists: false } }] });
+      }
+    } else {
+      andFilters.push({ $or: [{ status: 'published' }, { status: { $exists: false } }] });
+    }
+
     if (category && category !== 'all') {
-      query.category = category;
+      andFilters.push({ category });
     }
-    
-    // Show only featured articles if requested
+
     if (featured === 'true') {
-      query.featured = true;
+      andFilters.push({ featured: true });
     }
-    
-    // Build the query with sorting (newest first)
-    let newsQuery = News.find(query).sort({ publishDate: -1 });
-    
-    // Limit results if specified (useful for homepage)
-    if (limit) {
-      newsQuery = newsQuery.limit(parseInt(limit));
+
+    if (search && search.trim()) {
+      const rx = new RegExp(escapeRegex(search.trim()), 'i');
+      andFilters.push({
+        $or: [{ title: rx }, { excerpt: rx }, { author: rx }, { tags: rx }],
+      });
     }
-    
-    const news = await newsQuery;
+
+    const query = andFilters.length > 1 ? { $and: andFilters } : andFilters[0] || {};
+    let newsQuery = News.find(query).sort({ featured: -1, publishDate: -1 });
+
+    const parsedLimit = parseInt(limit, 10);
+    if (!Number.isNaN(parsedLimit) && parsedLimit > 0) {
+      newsQuery = newsQuery.limit(Math.min(parsedLimit, 200));
+    }
+
+    const news = await newsQuery.lean();
     res.json(news);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 });
 
-// Get individual news article by ID
-router.get('/:id', async (req, res) => {
+// GET /api/news/:id - Get single news article
+router.get('/:id', optionalAuth, validateObjectId('id'), async (req, res, next) => {
   try {
-    const news = await News.findById(req.params.id);
+    const news = await News.findById(req.params.id).lean();
     if (!news) {
+      return res.status(404).json({ message: 'News article not found' });
+    }
+    if (news.status === 'draft' && !req.admin) {
       return res.status(404).json({ message: 'News article not found' });
     }
     res.json(news);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 });
 
-// Create new news article - for adding fresh content
-router.post('/', async (req, res) => {
+// POST /api/news - Create new article (Admin only)
+router.post('/', requireAuth, validateBody(newsBodySchema), async (req, res, next) => {
   try {
-    const news = new News(req.body);
+    const payload = { ...req.validatedBody };
+    if (!payload.publishDate) delete payload.publishDate;
+    if (!payload.readTime) {
+      payload.readTime = estimateReadTime(payload.content);
+    }
+
+    const news = new News(payload);
     const savedNews = await news.save();
-    res.status(201).json(savedNews); // 201 = Successfully created
+    res.status(201).json(savedNews);
   } catch (error) {
-    res.status(400).json({ message: error.message }); // 400 = Bad request
+    next(error);
   }
 });
 
-// Update news article
-router.put('/:id', async (req, res) => {
-  try {
-    const news = await News.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
-    if (!news) {
-      return res.status(404).json({ message: 'News article not found' });
+// PUT /api/news/:id - Update article (Admin only)
+router.put(
+  '/:id',
+  requireAuth,
+  validateObjectId('id'),
+  validateBody(newsBodySchema),
+  async (req, res, next) => {
+    try {
+      const payload = { ...req.validatedBody };
+      if (!payload.publishDate) delete payload.publishDate;
+      if (!payload.readTime) {
+        payload.readTime = estimateReadTime(payload.content);
+      }
+
+      const news = await News.findByIdAndUpdate(req.params.id, payload, {
+        new: true,
+        runValidators: true,
+      });
+      if (!news) {
+        return res.status(404).json({ message: 'News article not found' });
+      }
+      res.json(news);
+    } catch (error) {
+      next(error);
     }
-    res.json(news);
-  } catch (error) {
-    res.status(400).json({ message: error.message });
   }
-});
+);
 
-// Delete news article
-router.delete('/:id', async (req, res) => {
+// DELETE /api/news/:id - Delete article (Admin only)
+router.delete('/:id', requireAuth, validateObjectId('id'), async (req, res, next) => {
   try {
     const news = await News.findByIdAndDelete(req.params.id);
     if (!news) {
@@ -84,17 +171,7 @@ router.delete('/:id', async (req, res) => {
     }
     res.json({ message: 'News article deleted successfully' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
-
-// Get news categories
-router.get('/categories/all', async (req, res) => {
-  try {
-    const categories = await News.distinct('category');
-    res.json(categories);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 });
 
